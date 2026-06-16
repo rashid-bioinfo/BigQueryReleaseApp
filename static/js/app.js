@@ -11,6 +11,7 @@ let appState = {
 // DOM Elements
 const elements = {
     refreshBtn: document.getElementById('refresh-btn'),
+    exportCsvBtn: document.getElementById('export-csv-btn'),
     lastUpdatedTime: document.getElementById('last-updated-time'),
     searchInput: document.getElementById('search-input'),
     clearSearchBtn: document.getElementById('clear-search'),
@@ -40,6 +41,11 @@ function setupEventListeners() {
     // Refresh button
     elements.refreshBtn.addEventListener('click', () => {
         fetchReleases(true); // Force fresh crawl
+    });
+    
+    // Export CSV button
+    elements.exportCsvBtn.addEventListener('click', () => {
+        exportToCSV();
     });
     
     // Search input
@@ -307,12 +313,12 @@ function renderReleaseNotes() {
                         <span>Tweet Update</span>
                     </button>
                     
-                    <button class="btn-text-copy btn-copy-text" data-id="${item.id}" title="Copy plain text summary">
+                    <button class="btn-text-copy btn-copy-text" data-id="${item.id}" title="Copy release note text and link to clipboard">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                         </svg>
-                        <span>Copy Text</span>
+                        <span>Copy to Clipboard</span>
                     </button>
                     
                     <button class="btn-text-copy btn-copy-link" data-id="${item.id}" title="Copy link to this release note section">
@@ -473,5 +479,52 @@ function updateTweetCharCounter() {
         elements.shareTweetBtn.classList.remove('disabled');
         elements.shareTweetBtn.style.opacity = '1';
         elements.shareTweetBtn.style.pointerEvents = 'auto';
+    }
+}
+
+// Export currently filtered releases to CSV
+function exportToCSV() {
+    if (appState.filteredReleases.length === 0) {
+        showToast('No release notes found to export.');
+        return;
+    }
+    
+    // Define CSV Headers
+    const headers = ['Date', 'Type', 'Content (Plain Text)', 'Documentation URL'];
+    
+    // Map data rows and escape double quotes
+    const rows = appState.filteredReleases.map(item => {
+        const dateStr = item.date;
+        const typeStr = item.type;
+        // Strip linebreaks and double quotes from text content
+        const cleanContent = item.content_text.replace(/\r?\n|\r/g, ' ').replace(/"/g, '""');
+        const urlStr = item.url;
+        
+        return `"${dateStr}","${typeStr}","${cleanContent}","${urlStr}"`;
+    });
+    
+    // Combine headers and rows
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    
+    try {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        
+        // Formulate date suffix for file name
+        const dateSuffix = new Date().toISOString().slice(0, 10);
+        
+        link.setAttribute('href', url);
+        link.setAttribute('download', `bigquery_release_notes_${dateSuffix}.csv`);
+        link.style.visibility = 'hidden';
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        showToast('CSV export downloaded successfully!');
+    } catch (err) {
+        console.error('Error exporting CSV:', err);
+        showToast('Export failed. Please check browser permissions.');
     }
 }
